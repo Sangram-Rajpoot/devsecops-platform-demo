@@ -42,7 +42,7 @@ jobs:
       - name: Download unit-test evidence
         if: always()
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: unit-test-report
           path: reports/incoming/tests
@@ -50,7 +50,7 @@ jobs:
       - name: Download security evidence
         if: always()
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: security-reports
           path: reports/incoming/security
@@ -58,7 +58,7 @@ jobs:
       - name: Download DAST evidence
         if: always()
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: dast-reports
           path: reports/incoming/dast
