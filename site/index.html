@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="DevSecOps delivery and security control center" />
+    <title>DevSecOps Control Center</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="assets/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Primary navigation">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">◈</span>
+          <span>Control<span class="brand-accent">Center</span></span>
+        </div>
+        <p class="eyebrow sidebar-eyebrow">Delivery intelligence</p>
+        <nav class="nav-list">
+          <a class="nav-link active" href="#overview"><span>⌂</span> Overview</a>
+          <a class="nav-link" href="#pipelines"><span>↯</span> Pipelines</a>
+          <a class="nav-link" href="#security"><span>◉</span> Security</a>
+          <a class="nav-link" href="#evidence"><span>▣</span> Evidence</a>
+          <a id="github-link" class="nav-link" href="https://github.com" target="_blank" rel="noreferrer"><span>↗</span> GitHub</a>
+        </nav>
+        <div class="sidebar-footer">
+          <div class="status-dot"><span></span> Live evidence</div>
+          <p>Generated from the latest workflow run.</p>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">DevSecOps / release view</p>
+            <h1>Control Center</h1>
+          </div>
+          <div class="topbar-actions">
+            <span class="run-chip"><span class="pulse"></span><span id="run-status">Loading run…</span></span>
+            <a id="run-link" class="button button-ghost" href="#" target="_blank" rel="noreferrer">Open workflow run <span>↗</span></a>
+          </div>
+        </header>
+
+        <section id="overview" class="hero panel">
+          <div class="hero-copy">
+            <div class="hero-kicker"><span class="kicker-line"></span> Release assurance</div>
+            <h2>Ship with evidence,<br /><em>not assumptions.</em></h2>
+            <p>One readable view for build health, code quality, dependencies, containers, and runtime exposure.</p>
+            <div class="hero-meta">
+              <span id="commit-label">Commit —</span>
+              <span class="meta-separator">•</span>
+              <span id="generated-label">Generated —</span>
+            </div>
+          </div>
+          <div class="hero-orbit" aria-hidden="true">
+            <div class="orbit orbit-one"></div>
+            <div class="orbit orbit-two"></div>
+            <div class="orbit-core"><span>DS</span></div>
+            <span class="orbit-tag tag-build">BUILD</span>
+            <span class="orbit-tag tag-sec">SECURE</span>
+            <span class="orbit-tag tag-ship">SHIP</span>
+          </div>
+        </section>
+
+        <section class="metrics-grid" aria-label="Release metrics">
+          <article class="metric-card panel">
+            <div class="metric-label">Pipeline health <span class="metric-icon green">✓</span></div>
+            <div class="metric-value" id="metric-health">—</div>
+            <div class="metric-foot"><span class="trend up">↑</span> latest orchestrated run</div>
+          </article>
+          <article class="metric-card panel">
+            <div class="metric-label">Open findings <span class="metric-icon amber">!</span></div>
+            <div class="metric-value" id="metric-findings">—</div>
+            <div class="metric-foot"><span id="metric-critical" class="trend down">—</span> critical / high severity</div>
+          </article>
+          <article class="metric-card panel">
+            <div class="metric-label">Test coverage <span class="metric-icon blue">⌁</span></div>
+            <div class="metric-value" id="metric-coverage">—</div>
+            <div class="metric-foot"><span class="trend neutral">○</span> unit and race checks</div>
+          </article>
+          <article class="metric-card panel">
+            <div class="metric-label">Release gate <span class="metric-icon violet">◆</span></div>
+            <div class="metric-value" id="metric-gate">—</div>
+            <div class="metric-foot"><span class="trend neutral">●</span> required checks</div>
+          </article>
+        </section>
+
+        <section id="pipelines" class="section-block">
+          <div class="section-heading">
+            <div><p class="eyebrow">Workflow contract</p><h2>Pipeline stages</h2></div>
+            <span class="section-note">Six reusable contracts</span>
+          </div>
+          <div id="pipeline-list" class="pipeline-list" aria-live="polite"></div>
+        </section>
+
+        <section id="security" class="section-block">
+          <div class="section-heading">
+            <div><p class="eyebrow">Defence in depth</p><h2>Security posture</h2></div>
+            <span id="security-summary" class="section-note">—</span>
+          </div>
+          <div id="security-grid" class="security-grid" aria-live="polite"></div>
+        </section>
+
+        <section id="evidence" class="section-block evidence-section">
+          <div class="section-heading">
+            <div><p class="eyebrow">Traceability</p><h2>Evidence and reports</h2></div>
+            <a id="artifact-link" class="button button-primary" href="#" target="_blank" rel="noreferrer">Download ZIP evidence <span>↓</span></a>
+          </div>
+          <div class="evidence-table-wrap panel">
+            <table class="evidence-table">
+              <thead><tr><th>Tool</th><th>Scope</th><th>Status</th><th>Findings</th><th>Links</th></tr></thead>
+              <tbody id="evidence-body"></tbody>
+            </table>
+          </div>
+          <p class="privacy-note"><span>ⓘ</span> Full raw SARIF, JSON, and XML remain in the Actions artifact. This Pages view is a safe summary.</p>
+        </section>
+
+        <footer class="footer">
+          <span>DevSecOps Control Center</span>
+          <span>Built from GitHub Actions evidence · <span id="footer-revision">—</span></span>
+        </footer>
+      </main>
+    </div>
+    <script src="assets/app.js"></script>
+  </body>
+</html>

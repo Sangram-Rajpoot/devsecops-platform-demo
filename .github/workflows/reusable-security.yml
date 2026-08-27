@@ -1,0 +1,181 @@
+name: Security
+
+on:
+  workflow_call:
+    inputs:
+      go-version:
+        required: false
+        type: string
+        default: 1.24.x
+      enable-sonar:
+        required: false
+        type: boolean
+        default: false
+      enable-snyk:
+        required: false
+        type: boolean
+        default: false
+      enable-trivy:
+        required: false
+        type: boolean
+        default: true
+      sonar-project-key:
+        required: false
+        type: string
+        default: ''
+      sonar-organization:
+        required: false
+        type: string
+        default: ''
+      sonar-host-url:
+        required: false
+        type: string
+        default: ''
+      fail-on-severity:
+        required: false
+        type: string
+        default: high
+    secrets:
+      SONAR_TOKEN:
+        required: false
+      SNYK_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  security-gate:
+    name: security-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ inputs.go-version }}
+          cache: true
+
+      - name: Prepare report directory
+        run: mkdir -p reports
+
+      - name: Download test coverage for quality analysis
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: unit-test-report
+          path: reports/test
+
+      - name: Validate Sonar configuration
+        if: inputs.enable-sonar
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: test -n "$SONAR_TOKEN" || { echo 'SONAR_TOKEN is required when enable-sonar=true'; exit 1; }
+
+      - name: SonarQube analysis
+        if: inputs.enable-sonar
+        uses: SonarSource/sonarqube-scan-action@v8.2.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ inputs.sonar-host-url }}
+        with:
+          args: >-
+            -Dsonar.projectKey=${{ inputs.sonar-project-key }}
+            -Dsonar.organization=${{ inputs.sonar-organization }}
+            -Dsonar.sources=.
+            -Dsonar.go.coverage.reportPaths=reports/test/coverage.out
+            -Dsonar.exclusions=site/**,reports/**
+
+      - name: Record Sonar evidence marker
+        if: inputs.enable-sonar && success()
+        run: |
+          cat > reports/sonarqube.json <<EOF
+          {"tool":"SonarQube","status":"completed","project":"${{ inputs.sonar-project-key }}"}
+          EOF
+
+      - name: Validate Snyk configuration
+        if: inputs.enable-snyk
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: test -n "$SNYK_TOKEN" || { echo 'SNYK_TOKEN is required when enable-snyk=true'; exit 1; }
+
+      - name: Set up Snyk CLI
+        if: inputs.enable-snyk
+        uses: snyk/actions/setup@v1.0.0
+
+      - name: Run Snyk dependency scan
+        if: inputs.enable-snyk
+        continue-on-error: true
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: snyk test --json-file-output=reports/snyk.json
+
+      - name: Run Snyk code scan
+        if: inputs.enable-snyk
+        continue-on-error: true
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: snyk code test --json-file-output=reports/snyk-code.json
+
+      - name: Run Trivy filesystem scan
+        if: inputs.enable-trivy
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: json
+          output: reports/trivy-fs.json
+          severity: CRITICAL,HIGH,MEDIUM,LOW
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: Run Trivy IaC scan
+        if: inputs.enable-trivy
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          format: json
+          output: reports/trivy-config.json
+          severity: CRITICAL,HIGH,MEDIUM,LOW
+          exit-code: '0'
+          skip-setup-trivy: true
+
+      - name: Generate Trivy SARIF evidence
+        if: inputs.enable-trivy
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: sarif
+          output: reports/trivy-fs.sarif
+          severity: CRITICAL,HIGH,MEDIUM,LOW
+          ignore-unfixed: true
+          exit-code: '0'
+          skip-setup-trivy: true
+
+      - name: Upload Trivy SARIF to code scanning
+        if: inputs.enable-trivy && hashFiles('reports/trivy-fs.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: reports/trivy-fs.sarif
+
+      - name: Enforce severity gate
+        run: python3 scripts/security_gate.py --reports reports --fail-on ${{ inputs.fail-on-severity }}
+
+      - name: Upload security evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-reports
+          path: reports
+          if-no-files-found: warn
+          retention-days: 30

@@ -1,0 +1,50 @@
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      go-version:
+        description: Go toolchain version
+        required: false
+        type: string
+        default: 1.24.x
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ inputs.go-version }}
+          cache: true
+
+      - name: Download modules
+        run: go mod download
+
+      - name: Compile service
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags="-s -w" -o dist/devsecops-api ./cmd/api
+
+      - name: Write build metadata
+        run: |
+          cat > dist/build-metadata.json <<EOF
+          {"commit":"${GITHUB_SHA}","run_id":"${GITHUB_RUN_ID}","go_version":"$(go version)"}
+          EOF
+
+      - name: Upload build output
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-output
+          path: dist
+          if-no-files-found: error
+          retention-days: 14

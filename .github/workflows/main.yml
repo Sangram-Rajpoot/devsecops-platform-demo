@@ -1,0 +1,66 @@
+name: Main pipeline
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  merge_group:
+
+concurrency:
+  group: main-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  security-events: write
+  packages: write
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    name: Build
+    uses: ./.github/workflows/reusable-build.yml
+    secrets: inherit
+
+  tests:
+    name: Tests
+    needs: build
+    uses: ./.github/workflows/reusable-tests.yml
+    secrets: inherit
+
+  security:
+    name: Security
+    needs: tests
+    uses: ./.github/workflows/reusable-security.yml
+    with:
+      enable-sonar: ${{ vars.ENABLE_SONAR == 'true' }}
+      enable-snyk: ${{ vars.ENABLE_SNYK == 'true' }}
+      enable-trivy: ${{ vars.ENABLE_TRIVY != 'false' }}
+      sonar-project-key: ${{ vars.SONAR_PROJECT_KEY }}
+      sonar-organization: ${{ vars.SONAR_ORGANIZATION }}
+      sonar-host-url: ${{ vars.SONAR_HOST_URL }}
+      fail-on-severity: ${{ vars.SECURITY_FAIL_ON || 'high' }}
+    secrets: inherit
+
+  dast:
+    name: DAST
+    needs: security
+    uses: ./.github/workflows/reusable-dast.yml
+    with:
+      target-url: ${{ vars.DAST_TARGET_URL || '' }}
+      fail-on-alerts: ${{ vars.DAST_FAIL_ON_ALERTS == 'true' }}
+    secrets: inherit
+
+  deploy:
+    name: Deploy
+    needs: [build, tests, security, dast]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/reusable-deploy.yml
+    with:
+      publish-image: ${{ vars.PUBLISH_IMAGE == 'true' }}
+      deploy-app: ${{ vars.DEPLOY_APP == 'true' }}
+      image-name: devsecops-reference
+    secrets: inherit

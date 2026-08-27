@@ -1,0 +1,134 @@
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      publish-image:
+        required: false
+        type: boolean
+        default: false
+      deploy-app:
+        required: false
+        type: boolean
+        default: false
+      image-name:
+        required: false
+        type: string
+        default: devsecops-reference
+    outputs:
+      page-url:
+        description: Published GitHub Pages URL
+        value: ${{ jobs.publish.outputs.page-url }}
+
+permissions:
+  contents: read
+  packages: write
+  pages: write
+  id-token: write
+
+jobs:
+  publish:
+    name: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      page-url: ${{ steps.deployment.outputs.page_url }}
+    environment:
+      name: github-pages
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Download unit-test evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: unit-test-report
+          path: reports/incoming/tests
+
+      - name: Download security evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: security-reports
+          path: reports/incoming/security
+
+      - name: Download DAST evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: dast-reports
+          path: reports/incoming/dast
+
+      - name: Read coverage percentage
+        id: coverage
+        shell: bash
+        run: |
+          value="0"
+          if [[ -f reports/incoming/tests/coverage.percent ]]; then value=$(cat reports/incoming/tests/coverage.percent); fi
+          echo "value=${value%%%}" >> "$GITHUB_OUTPUT"
+
+      - name: Build safe HTML report site
+        run: |
+          python3 scripts/build_report_site.py \
+            --reports-dir reports/incoming \
+            --site-dir site \
+            --coverage "${{ steps.coverage.outputs.value }}"
+
+      - name: Package raw and rendered evidence
+        run: scripts/package_reports.sh reports/incoming dist
+
+      - name: Upload ZIP evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-reports-${{ github.run_id }}
+          path: dist/security-reports-${{ github.run_id }}.zip
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Log in to GHCR
+        if: inputs.publish-image
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish container image
+        if: inputs.publish-image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/${{ inputs.image-name }}:${{ github.sha }}
+
+      - name: Run provider deployment hook
+        if: inputs.deploy-app
+        env:
+          IMAGE_TAG: ghcr.io/${{ github.repository_owner }}/${{ inputs.image-name }}:${{ github.sha }}
+        run: scripts/deploy.sh
+
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+      - name: Deploy dashboard to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Publish run links
+        if: always()
+        run: |
+          {
+            echo '## Evidence links'
+            echo "- Pages dashboard: ${{ steps.deployment.outputs.page_url }}"
+            echo "- ZIP artifact: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,86 @@
+name: DAST
+
+on:
+  workflow_call:
+    inputs:
+      target-url:
+        description: URL to scan; empty means run the local reference container
+        required: false
+        type: string
+        default: ''
+      fail-on-alerts:
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  zap-baseline:
+    name: zap-baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Start local reference service when no target is configured
+        id: target
+        shell: bash
+        run: |
+          if [[ -n "${{ inputs.target-url }}" ]]; then
+            echo "url=${{ inputs.target-url }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          docker build -t devsecops-reference:${GITHUB_SHA} .
+          docker run -d --rm --name devsecops-reference-target -p 8080:8080 devsecops-reference:${GITHUB_SHA}
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8080/healthz >/dev/null; then
+              echo 'url=http://127.0.0.1:8080' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs devsecops-reference-target || true
+          exit 1
+
+      - name: OWASP ZAP baseline scan
+        id: zap
+        continue-on-error: ${{ !inputs.fail-on-alerts }}
+        uses: zaproxy/action-baseline@v0.15.0
+        with:
+          target: ${{ steps.target.outputs.url }}
+          rules_file_name: .zap/rules.tsv
+          cmd_options: -a
+          allow_issue_writing: false
+          fail_action: ${{ inputs.fail-on-alerts }}
+          artifact_name: dast-reports
+
+      - name: Collect ZAP evidence
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p reports
+          shopt -s nullglob
+          files=(report_*.html report_*.json report_*.md zap_*.html zap_*.json zap_*.md)
+          if (( ${#files[@]} )); then
+            for file in "${files[@]}"; do
+              cp "$file" "reports/zap_${file}"
+            done
+          else
+            printf '%s\n' '{"tool":"OWASP ZAP","status":"no report emitted"}' > reports/zap.json
+          fi
+
+      - name: Upload DAST evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dast-reports
+          path: reports
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Stop local reference service
+        if: always()
+        run: docker rm -f devsecops-reference-target >/dev/null 2>&1 || true

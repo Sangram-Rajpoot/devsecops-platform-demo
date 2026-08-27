@@ -1,0 +1,22 @@
+# Go
+/bin/
+/dist/
+*.test
+*.out
+
+# Generated reports and dashboard data
+/reports/incoming/
+/reports/generated/
+/site/data/generated/
+/site/reports/
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# OS/editor files
+.DS_Store
+.idea/
+.vscode/
+__pycache__/
